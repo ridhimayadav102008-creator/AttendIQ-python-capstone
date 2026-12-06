@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import csv
 import io
 
-from storage import save_student, load_students
+from storage import save_student, load_students, update_student
 from attendance import save_class_attendance, load_attendance
 
 
@@ -317,31 +317,122 @@ elif page == "Student Registration":
 
 elif page == "Student Records":
 
-    st.title("👨‍🎓 Student Records")
+    st.title("Student Records")
+    st.write("Search and manage registered student details.")
 
     students = load_students()
 
-    st.metric("Total Registered Students", len(students))
-
     st.divider()
 
-    if students:
+    search_query = st.text_input(
+        "🔍 Search by Name or Roll Number",
+        placeholder="Enter student name or roll number..."
+    )
 
-        for student in students:
+    filtered_students = [
+        student for student in students
+        if search_query.lower() in student["Name"].lower()
+        or search_query.lower() in student["Roll Number"].lower()
+    ]
 
-            with st.container(border=True):
+    st.subheader(f"Registered Students ({len(filtered_students)})")
 
-                st.subheader(student["Name"])
+    if not filtered_students:
 
-                st.write("Roll Number:", student["Roll Number"])
-                st.write("Course:", student["Course"])
-                st.write("Semester:", student["Semester"])
-                st.write("Email:", student["Email"])
+        st.info("No students found.")
 
     else:
 
-        st.info("No students registered yet.")
+        for student in filtered_students:
 
+            with st.expander(
+                f"{student['Name']} | {student['Roll Number']}"
+            ):
+
+                st.write(f"**Course:** {student['Course']}")
+                st.write(f"**Semester:** {student['Semester']}")
+                st.write(f"**Email:** {student['Email']}")
+
+                st.divider()
+
+                st.subheader("Edit Student Details")
+
+                with st.form(
+                    key=f"edit_form_{student['Roll Number']}"
+                ):
+
+                    new_name = st.text_input(
+                        "Student Name",
+                        value=student["Name"]
+                    )
+
+                    new_roll = st.text_input(
+                        "Roll Number",
+                        value=student["Roll Number"]
+                    )
+
+                    new_course = st.text_input(
+                        "Course",
+                        value=student["Course"]
+                    )
+
+                    new_semester = st.text_input(
+                        "Semester",
+                        value=student["Semester"]
+                    )
+
+                    new_email = st.text_input(
+                        "Email",
+                        value=student["Email"]
+                    )
+
+                    update_button = st.form_submit_button(
+                        "💾 Save Changes"
+                    )
+
+                    if update_button:
+
+                        if not all([
+                            new_name.strip(),
+                            new_roll.strip(),
+                            new_course.strip(),
+                            new_semester.strip(),
+                            new_email.strip()
+                        ]):
+
+                            st.error("Please fill all fields.")
+
+                        elif any(
+                            s["Roll Number"] == new_roll.strip()
+                            and s["Roll Number"] != student["Roll Number"]
+                            for s in students
+                        ):
+
+                            st.error("This Roll Number already exists.")
+
+                        else:
+
+                            updated_student = {
+                                "Name": new_name.strip(),
+                                "Roll Number": new_roll.strip(),
+                                "Course": new_course.strip(),
+                                "Semester": new_semester.strip(),
+                                "Email": new_email.strip()
+                            }
+
+                            success = update_student(
+                                student["Roll Number"],
+                                updated_student
+                            )
+
+                            if success:
+
+                                st.success("Student details updated!")
+                                st.rerun()
+
+                            else:
+
+                                st.error("Could not update student.")
 
 # ==========================================
 # MARK ATTENDANCE

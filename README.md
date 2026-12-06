@@ -125,7 +125,7 @@ AttendIQ/
 ### Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/ridhimayadav102008-creator/AttendIQ-python-capatone.git
+git clone https://github.com/ridhimayadav102008-creator/AttendIQ-python-capstone.git
 ```
 
 ### Step 2: Open the Project Folder

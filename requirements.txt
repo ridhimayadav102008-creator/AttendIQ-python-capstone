@@ -2,3 +2,6 @@
 streamlit
 matplotlib
 
+
+qrcode[pil]
+streamlit-js-eval

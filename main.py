@@ -4,6 +4,15 @@ import matplotlib.pyplot as plt
 import csv
 import io
 
+from qr_attendance import (
+    create_qr_session,
+    generate_qr_code,
+    mark_qr_attendance,
+    get_current_session,
+    close_qr_session,
+    get_session_attendance,
+    update_qr_attendance
+)
 from storage import save_student, load_students, update_student
 from attendance import save_class_attendance, load_attendance
 
@@ -26,6 +35,7 @@ st.set_page_config(
 st.sidebar.title("🎓 AttendIQ")
 st.sidebar.write("Student Attendance Management System")
 
+qr_session_param = st.query_params.get("session")
 page = st.sidebar.selectbox(
     "Navigation",
     [
@@ -34,8 +44,10 @@ page = st.sidebar.selectbox(
         "Student Records",
         "Mark Attendance",
         "Attendance Reports",
-        "Defaulter List"
-    ]
+        "Defaulter List",
+        "QR Attendance"
+    ],  
+    index=6 if qr_session_param else 0
 )
 
 
@@ -190,19 +202,24 @@ if page == "Dashboard":
             student_names.append(student["Name"])
             student_percentages.append(student_percentage)
 
+    
     if student_names:
 
-        fig, ax = plt.subplots(figsize=(10, 5))
+        # Create horizontal bar chart
+        fig, ax = plt.subplots(
+            figsize=(12, max(10, len(student_names) * 0.25))
+        )
 
-        ax.bar(student_names, student_percentages)
+        ax.barh(student_names, student_percentages)
 
-        ax.set_xlabel("Students")
-        ax.set_ylabel("Attendance Percentage")
+        ax.set_xlabel("Attendance Percentage")
+        ax.set_ylabel("Students")
         ax.set_title("Student-wise Attendance")
 
-        ax.set_ylim(0, 100)
+        ax.set_xlim(0, 100)
 
-        plt.xticks(rotation=30, ha="right")
+        ax.invert_yaxis()
+
         plt.tight_layout()
 
         st.pyplot(fig)
@@ -211,7 +228,8 @@ if page == "Dashboard":
     else:
 
         st.info("No student attendance data available.")
-        st.subheader("Overall Class Performance")
+
+    st.subheader("Overall Class Performance")
 
     if total_entries > 0:
 
@@ -222,7 +240,7 @@ if page == "Dashboard":
 
     else:
         st.info("Mark attendance to see class performance.")
-
+        st.divider()
 
 # ==========================================
 # STUDENT REGISTRATION
@@ -757,3 +775,215 @@ elif page == "Defaulter List":
             "No defaulters found! "
             "All students with recorded attendance have 75% or above."
         )
+# ==========================================
+# QR ATTENDANCE
+# ==========================================
+
+elif page == "QR Attendance":
+
+    student_session_id = st.query_params.get("session")
+
+    # ======================================
+    # STUDENT PANEL
+    # ======================================
+
+    if student_session_id:
+
+        st.title("📱 Student QR Attendance")
+
+        st.write("Enter your registered details to mark attendance.")
+
+        with st.form("qr_student_form"):
+
+            roll_number = st.text_input("Roll Number")
+            email = st.text_input("Registered Email")
+
+            submit_attendance = st.form_submit_button(
+                "Submit Attendance"
+            )
+
+        if submit_attendance:
+
+            if not roll_number.strip() or not email.strip():
+
+                st.warning("Please enter both details.")
+
+            else:
+
+                success, message = mark_qr_attendance(
+                    student_session_id,
+                    roll_number,
+                    email
+                )
+
+                if success:
+                    st.success(message)
+                else:
+                    st.error(message)
+
+    # ======================================
+    # TEACHER PANEL
+    # ======================================
+
+    else:
+
+        st.title("📱 QR Attendance Management")
+
+        st.subheader("Teacher Panel")
+
+        session = get_current_session()
+
+        if session and session.get("active"):
+
+            from datetime import datetime
+
+            expiry = datetime.fromisoformat(
+                session["expires_at"]
+            )
+
+            if datetime.now() > expiry:
+
+                close_qr_session(session["session_id"])
+                st.warning("Session expired. Remaining students marked Absent.")
+
+                st.rerun()
+
+        session = get_current_session()
+
+        # START SESSION
+
+        st.subheader("1. Start Attendance Session")
+
+        duration = st.selectbox(
+            "QR Validity",
+            [5, 10, 15, 20, 30],
+            index=1,
+            format_func=lambda x: f"{x} minutes"
+        )
+
+        if st.button("Generate Class QR Code"):
+
+            if session and session.get("active"):
+
+                st.warning("Please close the current session first.")
+
+            else:
+
+                session = create_qr_session(duration)
+
+                # For local testing only
+                qr_url = (
+                    f"http://localhost:8501/"
+                    f"?session={session['session_id']}"
+                )
+
+                qr_path = generate_qr_code(qr_url)
+
+                st.session_state["qr_url"] = qr_url
+                st.session_state["qr_path"] = qr_path
+
+                st.success("Attendance session created!")
+
+        if (
+            session
+            and session.get("active")
+            and "qr_path" in st.session_state
+        ):
+
+            st.image(
+                st.session_state["qr_path"],
+                caption="Scan this QR Code"
+            )
+
+            st.code(st.session_state["qr_url"])
+
+            st.info(
+                f"Session expires at: {session['expires_at']}"
+            )
+
+        # CLOSE SESSION
+
+        st.divider()
+
+        st.subheader("2. Close Attendance Session")
+
+        if session and session.get("active"):
+
+            if st.button("Close Session and Mark Remaining Absent"):
+
+                success, message = close_qr_session(
+                    session["session_id"]
+                )
+
+                if success:
+                    st.success(message)
+                else:
+                    st.error(message)
+
+                st.rerun()
+
+        elif session:
+
+            st.info("No active session. Last session is closed.")
+
+        else:
+
+            st.info("No attendance session created yet.")
+
+        # VIEW AND EDIT ATTENDANCE
+
+        st.divider()
+
+        st.subheader("3. Attendance Records")
+
+        if session:
+
+            records = get_session_attendance(
+                session["session_id"]
+            )
+
+            if records:
+
+                st.dataframe(
+                    records,
+                    use_container_width=True
+                )
+
+                st.subheader("Edit Student Attendance")
+
+                roll_options = [
+                    record["Roll Number"]
+                    for record in records
+                ]
+
+                selected_roll = st.selectbox(
+                    "Select Roll Number",
+                    roll_options
+                )
+
+                new_status = st.selectbox(
+                    "Change Attendance Status",
+                    ["Present", "Absent"]
+                )
+
+                if st.button("Update Attendance"):
+
+                    updated = update_qr_attendance(
+                        session["session_id"],
+                        selected_roll,
+                        new_status
+                    )
+
+                    if updated:
+                        st.success("Attendance updated!")
+                        st.rerun()
+                    else:
+                        st.error("Unable to update attendance.")
+
+            else:
+
+                st.info("No attendance records yet.")
+
+        else:
+
+            st.info("Create a session to view attendance.")

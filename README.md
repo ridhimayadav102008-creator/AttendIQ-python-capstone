@@ -23,7 +23,7 @@ The application is built using Python and Streamlit, with CSV files for data sto
 | 1 | Ridhima Yadav | 2601730243 |
 | 2 | Sakshi Saraswat | 2601730279 |
 | 3 | Shankar Gupta | 2601730190 |
-
+| 4 | Anjali Sharma | 2601730237 |
 ---
 
 ## 👩‍🏫 Faculty Information
